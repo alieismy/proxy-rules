@@ -41,7 +41,13 @@ function accepts(group, name) {
 for (const file of files) {
   const source = fs.readFileSync(path.join(root, file), "utf8");
   new vm.Script(source, { filename: file });
-  assert.throws(() => evaluate(source, {}), /配置文件中未找到任何代理/, file);
+  const guardedAI = /clients\/(sparkle|flclash)\//.test(file);
+  if (guardedAI) {
+    assert.deepEqual(evaluate(source, {})["proxy-groups"].find(g => g.name === "AI").proxies,
+      ["REJECT"], `${file}: empty input must reject AI`);
+  } else {
+    assert.throws(() => evaluate(source, {}), /配置文件中未找到任何代理/, file);
+  }
   for (const fixture of fixtures) {
     const out = evaluate(source, fixture);
     assert.equal(out.mode, "rule", file);
@@ -63,7 +69,8 @@ for (const file of files) {
     for (const rule of out.rules) {
       const fields = rule.split(",");
       const target = fields.at(-1) === "no-resolve" ? fields.at(-2) : fields.at(-1);
-      assert(targets.has(target), `${file}: unresolved rule target ${target}`);
+      assert(fields[0] === "SUB-RULE" ? Object.hasOwn(out["sub-rules"] || {}, target) : targets.has(target),
+        `${file}: unresolved rule target ${target}`);
       if (fields[0] === "RULE-SET") {
         assert(Object.hasOwn(out["rule-providers"], fields[1]), `${file}: missing rule provider`);
       }
@@ -219,4 +226,4 @@ for (const file of files) {
   }
   console.log(`PASS ${file}`);
 }
-console.log("PASS: 6 scripts; 18 config cases; 6 empty-input cases; references, generic fixes, filters and 16 active-profile/scope cases.");
+console.log("PASS: 6 scripts; 18 config cases; 6 empty-input cases (2 AI rejection / 4 errors); references, generic fixes, filters and 16 active-profile/scope cases.");
