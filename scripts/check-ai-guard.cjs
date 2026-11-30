@@ -1,5 +1,8 @@
 "use strict";
 
+// 历史 AI 单节点保护检查，对应提交 3074d5cd19373e6ef10bbca1114231f6aa79517c。
+// 不属于当前版本门禁；当前入口为 node scripts/check.cjs，历史范围见 docs/ai-single-node-guard.md。
+
 // 纯合成输入；不读取个人配置，不联网。实际核心行为由单独隔离验证覆盖。
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -24,6 +27,10 @@ function ai(out) { return out["proxy-groups"].find(g => g.name === "AI"); }
 
 for (const client of ["sparkle", "flclash"]) {
   const source = fs.readFileSync(path.join(root, "clients", client, "override.js"), "utf8");
+  if (!source.includes("const AI_NODE_PIN = null;")) {
+    throw new Error("历史 AI 保护检查不适用于当前恢复版本；请运行 node scripts/check.cjs。" +
+      "历史范围见 docs/ai-single-node-guard.md（提交 3074d5c）。");
+  }
   const bound = source.replace("const AI_NODE_PIN = null;", `const AI_NODE_PIN = ${JSON.stringify(pin)};`);
   assert.notEqual(bound, source);
   assert.deepEqual(ai(evaluate(source, { proxies: [node] }).out).proxies, ["REJECT"]);

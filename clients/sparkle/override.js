@@ -1,5 +1,5 @@
-// Sparkle / Mihomo 覆写脚本（v16.10 AI 单节点保护版）
-// v16.10：统一 7890 规则入口，保留 AI 单节点保护，允许非 AI provider 共存；默认未绑定。
+// Sparkle / Mihomo 覆写脚本（v16.11 DNS 例外优先级修正版）
+// v16.11（2026-11-30）：基于恢复的 v16.8，修正 DNS 例外优先级，并按用户要求将 TUN 堆栈设置为 mips。
 // 基线：v13.5 保守优化版
 // v16.8 变更说明（2026-11-21）：
 //   [Route-BN] claude.exe 发往 Datadog US5 日志和错误上报端点的请求跟随 Claude API 走「AI」。
@@ -876,101 +876,19 @@ const autoTestGroupOption = {
   "empty-fallback": "REJECT"
 };
 
-// ========== AI 单节点保护 ==========
-// 仓库版默认拒绝 AI。私有绑定只写入忽略的 local/ 副本，不写入节点凭据。
-// AI 仅信任已展开的 VLESS + REALITY 节点；其他 provider 保留，但不加入 AI。
-const AI_NODE_PIN = null;
-const AI_SUB_RULE = "ai-protected";
-
-function trustedAINode(config) {
-  const pin = AI_NODE_PIN;
-  if (!pin || pin.type !== "vless" || !pin.name || !pin.server ||
-      !Number.isInteger(pin.port) || !pin.servername || !pin.publicKey) return null;
-  const matches = (config.proxies || []).filter(p => p.name === pin.name);
-  if (matches.length !== 1) return null;
-  const p = matches[0];
-  return p.type === pin.type && p.server === pin.server && p.port === pin.port &&
-    p.tls === true && p.servername === pin.servername &&
-    p["reality-opts"]?.["public-key"] === pin.publicKey && !p["dialer-proxy"]
-    ? p.name : null;
-}
-
-// 只拆分本文件维护的路由规则，不解析或执行订阅提供的规则。
-function ownedRuleParts(rule) {
-  const fields = rule.split(",");
-  const noResolve = fields[fields.length - 1] === "no-resolve";
-  if (noResolve) fields.pop();
-  const target = fields.pop();
-  return { target, predicate: fields.join(",") + (noResolve ? ",no-resolve" : ""),
-    withTarget: target => [...fields, target, ...(noResolve ? ["no-resolve"] : [])].join(",") };
-}
-
-function applyAIGuard(config, nodeName) {
-  const aiRules = rules.filter(rule => ownedRuleParts(rule).target === "AI");
-  const blockers = {
-    "广告静默拦截": "REJECT-DROP",
-    "广告拦截": "REJECT",
-    "全局拦截": "REJECT"
-  };
-  // 保留原来 AI 精确救回与拦截规则的先后关系；AI 内部不允许通过广告组切 DIRECT。
-  // 子规则返回不支持 UDP 的代理时，核心会继续外层规则；拒绝必须紧随外层 SUB-RULE。
-  config["sub-rules"] = {
-    ...(config["sub-rules"] || {}),
-    [AI_SUB_RULE]: [
-      ...rules.flatMap(rule => {
-        const part = ownedRuleParts(rule);
-        if (part.target === "AI" || part.target === "REJECT" || part.target === "REJECT-DROP") return [rule];
-        return blockers[part.target] ? [part.withTarget(blockers[part.target])] : [];
-      }),
-      "MATCH,AI"
-    ]
-  };
-  // 分类集含支付、验证码和整家云厂商 ASN，只在原位置补盲，不能提升为确定 AI。
-  const priorityRules = aiRules.filter(rule => !rule.startsWith("RULE-SET,"));
-  const matchAI = `OR,(${priorityRules.map(rule => `(${ownedRuleParts(rule).predicate})`).join(",")})`;
-  config.rules = [
-    `SUB-RULE,(${matchAI}),${AI_SUB_RULE}`, `${matchAI},REJECT`,
-    ...rules.flatMap(rule => {
-      const part = ownedRuleParts(rule);
-      // 原位置命中 AI 后，不支持 UDP 时也只能拒绝；保留前面的普通业务例外。
-      return part.target === "AI" ? [rule, part.withTarget("REJECT")] : [rule];
-    })
-  ];
-
-  const aiDNS = nodeName
-    ? foreignNameservers.map(server => `${server}#AI&disable-ipv6=true`)
-    : ["rcode://refused"];
-  const policy = {};
-  for (const rule of aiRules) {
-    const [type, value] = rule.split(",");
-    if (type === "DOMAIN") policy[value] = aiDNS;
-    if (type === "DOMAIN-SUFFIX") policy[`+.${value}`] = aiDNS;
-    // DNS 没有进程归属；这些已明确归入 AI 的共享端点只固定 DNS 出口，不改变其他进程的数据路由。
-    if (type === "AND") {
-      const domain = rule.match(/\(DOMAIN,([^,)]+)\)/);
-      if (domain) policy[domain[1]] = aiDNS;
-    }
-  }
-  // 只提升明确维护的 AI 域名；分类集包含共享依赖，不用于全局 DNS 锁定。
-  // 删除旧的同名键，避免 object spread 覆盖新的 AI DNS 值。
-  config.dns["nameserver-policy"] = Object.fromEntries([
-    ...Object.entries(policy),
-    ...Object.entries(config.dns["nameserver-policy"]).filter(([key]) => !Object.prototype.hasOwnProperty.call(policy, key))
-  ]);
-
-  // 兼容旧版生成配置作为输入：只移除本脚本原有的专用入口，保留其他 listener。
-  if (Array.isArray(config.listeners)) {
-    config.listeners = config.listeners.filter(l => !(l.name === "ai-only" &&
-      l.type === "http" && l.listen === "127.0.0.1" && String(l.port) === "18319" && l.proxy === "AI"));
-  }
-}
-
 function main(config) {
-  const aiNodeName = trustedAINode(config);
+  const proxyCount = config?.proxies?.length ?? 0;
+  const proxyProviderCount =
+    typeof config?.["proxy-providers"] === "object"
+      ? Object.keys(config["proxy-providers"]).length
+      : 0;
+
+  if (proxyCount === 0 && proxyProviderCount === 0) {
+    throw new Error("配置文件中未找到任何代理");
+  }
 
   Object.assign(config, {
     mode: "rule",
-    "mixed-port": 7890,
     "log-level": "warning",
     ipv6: false,
     "find-process-mode": "strict",
@@ -988,12 +906,8 @@ function main(config) {
   // DNS
   config.dns = { ...dnsConfig };
   config.dns["nameserver-policy"] = {
-    // 显式域名与通配域名分开列出，减少对 geosite 兜底的依赖。
-    // AI 优先级由 applyAIGuard 最后显式重排；不能假定后置精确域名会覆盖前置 geosite。
-
-    // --- 国内直连域名走国内 DNS ---
-    "geosite:cn,private": domesticNameservers,
-    "geosite:apple,icloud,microsoft": domesticNameservers,
+    // Mihomo v1.19.34 按策略块顺序匹配；前置 geosite 可能先于后续域名例外返回。
+    // 显式域名先于集合策略，避免 App Store、Copilot 等海外 DNS 例外被国内集合覆盖。
 
     // --- 需要海外 DNS 解析的服务（精确域名优先列出）---
     // App Store 网页入口：覆盖 Apple 通用国内 DNS 策略
@@ -1074,6 +988,10 @@ function main(config) {
     "download.visualstudio.microsoft.com": foreignNameservers,
     "vscode.dev": foreignNameservers,
 
+    // --- 国内直连域名走国内 DNS ---
+    "geosite:cn,private": domesticNameservers,
+    "geosite:apple,icloud,microsoft": domesticNameservers,
+
     // --- GFW 相关服务走海外 DNS（通配符兜底）---
     "geosite:geolocation-!cn": foreignNameservers,
     "geosite:google,youtube,telegram,gfw": foreignNameservers
@@ -1087,7 +1005,7 @@ function main(config) {
   // 此处仅保留 RFC 1918 三段（loopback 不经 TUN，其余边界段普通家用场景无需排除）。
   config.tun = {
     ...(config.tun || {}),
-    "stack": "mixed",
+    "stack": "mips",
     "auto-route": true,
     "auto-detect-interface": true,
     "dns-hijack": ["any:53", "tcp://any:53"],
@@ -1138,6 +1056,18 @@ function main(config) {
     "🧩 自动-其他"
   ];
 
+  // AI / 开发服务默认跟随手动-US 锚点（稳定优先，防止自动切换）
+  const stableAIProxies = [
+    "🇺🇸 手动-US",
+    "节点选择",
+    "🇺🇸 自动-US",
+    "🌍 自动-Global",
+    "🇯🇵 自动-JP",
+    "🇸🇬 自动-SG",
+    "🇹🇼 自动-TW",
+    "🧩 自动-其他"
+  ];
+
   config["proxy-groups"] = [
     // ---- 主选择组 ----
     {
@@ -1167,7 +1097,9 @@ function main(config) {
       ...groupCommonOption,
       name: "AI",
       type: "select",
-      proxies: [aiNodeName || "REJECT"],
+      proxies: [...stableAIProxies, "全局直连"],
+      "include-all": true,
+      filter: nodeFilterString,
       icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/chatgpt.svg"
     },
 
@@ -1310,8 +1242,11 @@ function main(config) {
   config["rule-providers"] = ruleProviders;
   config["rules"] = rules;
 
-  // 保留输入节点的 UDP 能力声明；不再强制将所有节点改为 udp:true。
-  applyAIGuard(config, aiNodeName);
+  if (Array.isArray(config["proxies"])) {
+    config["proxies"].forEach(proxy => {
+      proxy.udp = true;
+    });
+  }
 
   return config;
 }

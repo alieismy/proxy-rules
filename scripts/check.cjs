@@ -41,13 +41,7 @@ function accepts(group, name) {
 for (const file of files) {
   const source = fs.readFileSync(path.join(root, file), "utf8");
   new vm.Script(source, { filename: file });
-  const guardedAI = /clients\/(sparkle|flclash)\//.test(file);
-  if (guardedAI) {
-    assert.deepEqual(evaluate(source, {})["proxy-groups"].find(g => g.name === "AI").proxies,
-      ["REJECT"], `${file}: empty input must reject AI`);
-  } else {
-    assert.throws(() => evaluate(source, {}), /配置文件中未找到任何代理/, file);
-  }
+  assert.throws(() => evaluate(source, {}), /配置文件中未找到任何代理/, file);
   for (const fixture of fixtures) {
     const out = evaluate(source, fixture);
     assert.equal(out.mode, "rule", file);
@@ -77,6 +71,22 @@ for (const file of files) {
     }
     assert.equal(out.dns.listen, file.includes("clash-verge-rev")
       ? "0.0.0.0:1053" : "127.0.0.1:1053", file);
+    if (/clients\/(sparkle|flclash)\//.test(file)) {
+      const policy = out.dns["nameserver-policy"];
+      const keys = Object.keys(policy);
+      const firstCollection = keys.findIndex(key => key.startsWith("geosite:"));
+      assert(firstCollection > 0, `${file}: explicit DNS policies must precede collections`);
+      assert(keys.slice(firstCollection).every(key => key.startsWith("geosite:")),
+        `${file}: a collection must not shadow later domain exceptions`);
+      for (const domain of ["apps.apple.com", "itunes.apple.com", "+.onedrive.live.com",
+        "copilot.microsoft.com", "marketplace.visualstudio.com", "gateway.ai.cloudflare.com"])
+        assert.deepEqual(policy[domain],
+          ["https://1.1.1.1/dns-query", "https://8.8.8.8/dns-query"], `${file}: ${domain}`);
+      assert.deepEqual(policy["geosite:cn,private"],
+        ["https://223.5.5.5/dns-query", "https://doh.pub/dns-query"], `${file}: domestic DNS`);
+      assert(keys.indexOf("geosite:cn,private") < keys.indexOf("geosite:geolocation-!cn"),
+        `${file}: preserve domestic collection precedence`);
+    }
     const autoGroups = groups.filter(group => group.type === "url-test");
     assert.equal(autoGroups.length, file.startsWith("clients/") ? 6 : 8, file);
     for (const group of autoGroups) {
@@ -226,4 +236,4 @@ for (const file of files) {
   }
   console.log(`PASS ${file}`);
 }
-console.log("PASS: 6 scripts; 18 config cases; 6 empty-input cases (2 AI rejection / 4 errors); references, generic fixes, filters and 16 active-profile/scope cases.");
+console.log("PASS: 6 scripts; 18 config cases; 6 empty-input rejection cases; DNS exception precedence for Sparkle/FlClash; references, generic fixes, filters and 16 active-profile/scope cases.");

@@ -8,8 +8,8 @@
 
 | 客户端 / 场景 | 文件 | 文件头标注版本 | Raw 下载 |
 | --- | --- | --- | --- |
-| FlClash | [override.js](clients/flclash/override.js) | v16.11 | [Raw](https://raw.githubusercontent.com/alieismy/proxy-rules/main/clients/flclash/override.js) |
-| Sparkle | [override.js](clients/sparkle/override.js) | v16.10 | [Raw](https://raw.githubusercontent.com/alieismy/proxy-rules/main/clients/sparkle/override.js) |
+| FlClash | [override.js](clients/flclash/override.js) | v16.12 | [Raw](https://raw.githubusercontent.com/alieismy/proxy-rules/main/clients/flclash/override.js) |
+| Sparkle | [override.js](clients/sparkle/override.js) | v16.11 | [Raw](https://raw.githubusercontent.com/alieismy/proxy-rules/main/clients/sparkle/override.js) |
 | Clash Verge Rev | [override.js](clients/clash-verge-rev/override.js) | v16.7 | [Raw](https://raw.githubusercontent.com/alieismy/proxy-rules/main/clients/clash-verge-rev/override.js) |
 | WiFi Calling：英国全网版 | [uk.js](scenarios/wifi-calling/uk.js) | v16.1 | [Raw](https://raw.githubusercontent.com/alieismy/proxy-rules/main/scenarios/wifi-calling/uk.js) |
 | WiFi Calling：英国德国版 | [uk-de.js](scenarios/wifi-calling/uk-de.js) | v16.1 | [Raw](https://raw.githubusercontent.com/alieismy/proxy-rules/main/scenarios/wifi-calling/uk-de.js) |
@@ -17,19 +17,19 @@
 
 版本来自当前文件头，不能代替 Git 提交标识。上述 Raw 链接随 `main` 更新；需要可复现配置时，把 URL 中的 `main` 替换为已检查的完整提交 SHA。
 
-**Sparkle v16.10 / FlClash v16.11 的仓库版默认拒绝 AI。** `AI_NODE_PIN = null` 不会自动信任唯一节点或名称带 US 的节点。需要在本地副本中绑定指定的 VLESS + REALITY 节点；私人地址与公钥绑定保存在忽略的 `local/`，不放入仓库版。两份脚本统一使用 `7890` 规则入口，不再生成 AI 专用入口；保护不覆盖运行中切换 Direct 模式或绕过代理的连接。新版本尚未发布时，上述远程 Raw 链接仍是远端原版本。改造范围、验证证据与系统边界见 [AI 单节点保护说明](docs/ai-single-node-guard.md)。
+**Sparkle v16.11 / FlClash v16.12 基于恢复的 v16.8 / v16.9 修正 DNS 例外优先级；Sparkle 另按用户要求将 TUN 堆栈设置为 `mips`，启停仍由客户端控制。** 明确的域名解析例外前置，国内 `geosite` 策略随后，海外 `geosite` 兜底仍在末尾；解析服务器及业务路由规则保持原样。Mihomo v1.19.34 的前置集合策略命中时，会先于后续域名条目返回，依据见 [策略解析](https://github.com/MetaCubeX/mihomo/blob/v1.19.34/config/config.go#L1340)及[解析器匹配](https://github.com/MetaCubeX/mihomo/blob/v1.19.34/dns/resolver.go#L568)。当前 AI 是普通 `select` 组，生成候选首项为“🇺🇸 手动-US”，实际选择可能沿用 `store-selected` 保存的记录；不含单节点绑定保护。历史实现与证据保留在 [AI 单节点保护历史说明](docs/ai-single-node-guard.md)。本地未发布修订不会更新上述远程 Raw 链接。
 
 ## 使用方式与边界
 
 1. 先备份客户端当前配置及覆写内容，选择对应客户端的一份脚本。
 2. 在客户端提供的 JavaScript 覆写入口导入或粘贴文件；如果该版本支持远程脚本，可使用表中的 Raw 链接。具体入口以正在使用的客户端版本为准。
-3. 这些脚本提供 `main(config)` 入口，不包含节点订阅或代理凭据。Sparkle / FlClash 的 AI 保护只信任已展开且匹配私有绑定的节点；缺失节点或绑定异常时拒绝 AI；非 AI provider 可共存，但不会自动加入 AI，其余版本仍要求输入已有 `proxies` 或 `proxy-providers`。
+3. 这些脚本提供 `main(config)` 入口，不包含节点订阅或代理凭据；输入需要已有 `proxies` 或 `proxy-providers`，两者均为空时抛错。Sparkle / FlClash 保留输入中的动态 provider，由核心按策略组配置纳入候选。
 4. 应用后检查最终生成配置、策略组和核心日志，再验证实际访问。TUN 的启停由客户端控制；脚本同时配置 DNS、TUN 参数、嗅探、策略组和路由规则。
 5. 出现异常时停用新覆写，恢复备份并重新加载配置。
 
 **每份都是完整覆写脚本。** 它们会替换 `rules`、`proxy-groups`、`rule-providers` 和 DNS 等字段，不是只追加几条规则。WiFi Calling 版本同样包含通用分流；不要把它与普通客户端版直接串联，也不要假定多个完整脚本能够叠加。
 
-现有客户端脚本保留各自的平台差异及分流策略，包括关闭 IPv6 等。Sparkle / FlClash 保留输入节点的 UDP 声明，不再强制写入 `udp: true`；其余脚本保留原有处理。节点的 `udp: true` 不能证明上游 UDP 可用。WiFi Calling 文件基于 Sparkle / Mihomo，尚未作为 iOS 客户端原生规则适配。
+现有客户端脚本保留各自的平台差异及分流策略，包括关闭 IPv6 等。Sparkle / FlClash 仍将输入的内联节点写为 `udp: true`，动态 provider 的运行时节点不经过这段处理；节点的 `udp: true` 不能证明上游 UDP 可用。WiFi Calling 文件基于 Sparkle / Mihomo，尚未作为 iOS 客户端原生规则适配。
 
 DNS 监听范围也有差异：Clash Verge Rev 版生成 `0.0.0.0:1053`，其余五份生成 `127.0.0.1:1053`。前者请求监听所有 IPv4 接口，实际能否从其他设备访问仍取决于最终配置、核心监听和系统防火墙；导入前应确认这符合所需的 DNS 访问范围。
 
@@ -96,10 +96,13 @@ scripts/
 
 ```sh
 node scripts/check.cjs
-node scripts/check-ai-guard.cjs
 ```
 
-检查不需要安装 npm 依赖、不访问网络、不读入个人配置，也不写出生成配置。`check.cjs` 复查六份脚本的语法、18 组配置生成、6 组空输入处理（两份 AI 拒绝、四份报错）、规则引用、DNS 监听与 WiFi Calling 默认行为，并检查通用修复、代表性过滤反例、保留的分流策略和各组的空组保护配置。统一版按独立预期表核对 profile 定义，并覆盖 8 个活动 profile × 2 种源地址范围的 UDP 主规则与相邻拒绝规则，以及各国代表 ePDG 的域名路由、DNS 目标和 fake-IP 排除。`check-ai-guard.cjs` 使用合成节点验证身份错配、空输入、动态 provider、DNS 顺序、UDP 声明、外层/原位置相邻拒绝、共享分类集不置顶及普通规则顺序保留。正则反例使用 JavaScript 引擎，不能代替核心实际过滤。这些命令不检查外部规则可达性、发布内容敏感信息或原文件字节同一性，也不能替代客户端及网络验收。
+检查不需要安装 npm 依赖、不访问网络、不读入个人配置，也不写出生成配置。`check.cjs` 复查六份脚本的语法、18 组配置生成、6 组空输入抛错、规则引用、DNS 监听与 WiFi Calling 默认行为，并检查通用修复、代表性过滤反例、保留的分流策略和各组的空组保护配置。Sparkle / FlClash 另检查 DNS 显式域名例外位于集合策略之前，以及代表域名与国内集合的解析服务器配置。统一版按独立预期表核对 profile 定义，并覆盖 8 个活动 profile × 2 种源地址范围的 UDP 主规则与相邻拒绝规则，以及各国代表 ePDG 的域名路由、DNS 目标和 fake-IP 排除。正则反例使用 JavaScript 引擎，不能代替核心实际过滤。该命令不检查外部规则可达性、发布内容敏感信息或原文件字节同一性，也不能替代客户端及网络验收。
+
+`scripts/check-ai-guard.cjs` 保留为历史 AI 单节点保护实现的专用检查，适用提交与运行方式见 [历史说明](docs/ai-single-node-guard.md)。它不是当前脚本的活动验证入口，不应据此报告当前版本具有 AI 单节点保护。
+
+2026-11-30，Sparkle v16.11 / FlClash v16.12 的 `check.cjs` 检查通过。另以本轮修改前的恢复版本为基线，对两份脚本各 6 组合成输入逐字段比较：生成配置仅有 DNS 策略键顺序变化，策略值及其余字段不变。使用 Mihomo v1.19.34，将规则 provider 映射为本地公开缓存并关闭 TUN / DNS 监听后，两份完整生成规则的 `-t` 解析通过。独立 DNS 夹具保留当前策略顺序，将上游替换为两个回环解析器，使用 `redir-host` 验证：`apps.apple.com`、`itunes.apple.com`、`copilot.microsoft.com`、`marketplace.visualstudio.com` 均选择海外解析器，`api.openai.com` 仍选择海外、`www.baidu.com` 仍选择国内。生产脚本仍为 `fake-ip`；以上不验证缓存新鲜度、远端解析/节点连通性或客户端合并行为，未进行 Sparkle / FlClash 部署及业务验收。
 
 2026-11-10 另用 Mihomo v1.19.33 对三份完整生成配置运行 `-t`，均通过；规则解析使用本机已有的公开规则缓存，未验证外部来源的新鲜度。随后对每份脚本分别运行混合候选、内联节点全被过滤、文件 provider 节点全被过滤三种隔离配置，共读回 72 个自动组，验证实际筛选及空组回退到 `REJECT`。运行配置关闭 TUN、DNS 和代理监听，使用虚构节点及本机检查地址；这些结果不代表客户端导入、远端 UDP 或 WiFi Calling 业务验收。
 
