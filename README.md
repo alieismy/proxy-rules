@@ -8,14 +8,20 @@
 
 | 客户端 / 场景 | 文件 | 文件头标注版本 | Raw 下载 |
 | --- | --- | --- | --- |
-| FlClash | [override.js](clients/flclash/override.js) | v16.13 | [Raw](https://raw.githubusercontent.com/alieismy/proxy-rules/main/clients/flclash/override.js) |
-| Sparkle | [override.js](clients/sparkle/override.js) | v16.12 | [Raw](https://raw.githubusercontent.com/alieismy/proxy-rules/main/clients/sparkle/override.js) |
-| Clash Verge Rev | [override.js](clients/clash-verge-rev/override.js) | v16.8 | [Raw](https://raw.githubusercontent.com/alieismy/proxy-rules/main/clients/clash-verge-rev/override.js) |
+| FlClash | [override.js](clients/flclash/override.js) | v16.15 | [Raw](https://raw.githubusercontent.com/alieismy/proxy-rules/main/clients/flclash/override.js) |
+| Sparkle | [override.js](clients/sparkle/override.js) | v16.13 | [Raw](https://raw.githubusercontent.com/alieismy/proxy-rules/main/clients/sparkle/override.js) |
+| Clash Verge Rev | [override.js](clients/clash-verge-rev/override.js) | v16.9 | [Raw](https://raw.githubusercontent.com/alieismy/proxy-rules/main/clients/clash-verge-rev/override.js) |
 | WiFi Calling：英国全网版 | [uk.js](scenarios/wifi-calling/uk.js) | v16.1 | [Raw](https://raw.githubusercontent.com/alieismy/proxy-rules/main/scenarios/wifi-calling/uk.js) |
 | WiFi Calling：英国德国版 | [uk-de.js](scenarios/wifi-calling/uk-de.js) | v16.1 | [Raw](https://raw.githubusercontent.com/alieismy/proxy-rules/main/scenarios/wifi-calling/uk-de.js) |
 | WiFi Calling：英国德国美国统一版 | [uk-de-us.js](scenarios/wifi-calling/uk-de-us.js) | v16.9 | [Raw](https://raw.githubusercontent.com/alieismy/proxy-rules/main/scenarios/wifi-calling/uk-de-us.js) |
 
 版本来自当前文件头，不能代替 Git 提交标识。上述 Raw 链接随 `main` 更新；需要可复现配置时，把 URL 中的 `main` 替换为已检查的完整提交 SHA。
+
+**2026-11-30：Sparkle v16.13 / FlClash v16.15 / Clash Verge Rev v16.9，移除指定业务组的直连候选。**
+
+- AI、开发工具、谷歌服务三个 `select` 组移除“全局直连”，其余候选及顺序保持不变。
+- 保留“全局直连”组、苹果服务、微软服务、下载、漏网之鱼等其他组，以及现有路由、DNS 和空组保护。FlClash 保留 v16.14 的小红书 / 飞书直连配置；WiFi Calling 场景脚本未修改。
+- 本次仅调整显式候选，不构成系统级防旁路保证。已通过仓库检查及九组生成配置差异核对；客户端导入后的实际选择及访问结果待验收。
 
 **2026-11-30：Sparkle v16.12 / FlClash v16.13 / Clash Verge Rev v16.8 更新 Claude 分流。**
 

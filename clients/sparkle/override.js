@@ -1,4 +1,8 @@
-// Sparkle / Mihomo 覆写脚本（v16.12 Claude 域名与入站 IP 精确分流版）
+// Sparkle / Mihomo 覆写脚本（v16.13 AI / 开发工具 / 谷歌服务移除直连候选版）
+// v16.13 变更说明（2026-11-30）：
+//   AI、开发工具、谷歌服务组移除「全局直连」候选；保留其余候选及顺序。
+//   全局直连组、其他业务组、分流规则及 DNS 保持原样；客户端生效待验收。
+//
 // v16.12 变更说明（2026-11-30）：
 //   补充 claude.dev 后缀、claude.new / claudeacademy.com 精确路由及对应海外 DNS。
 //   Anthropic IP 规则按官方入站清单收窄，移除整个 ASN 的兜底；共享服务策略保留。
@@ -1111,7 +1115,7 @@ function main(config) {
       ...groupCommonOption,
       name: "AI",
       type: "select",
-      proxies: [...stableAIProxies, "全局直连"],
+      proxies: [...stableAIProxies],
       "include-all": true,
       filter: nodeFilterString,
       icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/chatgpt.svg"
@@ -1122,7 +1126,7 @@ function main(config) {
       ...groupCommonOption,
       name: "开发工具",
       type: "select",
-      proxies: ["节点选择", ...autoRegionGroups, "全局直连"],
+      proxies: ["节点选择", ...autoRegionGroups],
       icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/adjust.svg"
     },
 
@@ -1131,7 +1135,7 @@ function main(config) {
       ...groupCommonOption,
       name: "谷歌服务",
       type: "select",
-      proxies: ["节点选择", ...autoRegionGroups, "全局直连"],
+      proxies: ["节点选择", ...autoRegionGroups],
       icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/google.svg"
     },
     {

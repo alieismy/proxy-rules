@@ -1,4 +1,8 @@
-// FlClash 覆写脚本（v16.14 小红书 / 飞书固定直连版）
+// FlClash 覆写脚本（v16.15 AI / 开发工具 / 谷歌服务移除直连候选版）
+// v16.15 变更说明（2026-11-30）：
+//   AI、开发工具、谷歌服务组移除「全局直连」候选；保留其余候选及顺序。
+//   全局直连组、其他业务组、分流规则及 DNS 保持原样；客户端生效待验收。
+//
 // v16.14 变更说明（2026-11-30）：
 //   小红书 / 飞书业务域名固定 DIRECT，配套国内 DNS；保留广告拦截优先级。
 //   覆盖网页与 App 使用的已列域名；共享第三方服务、无域名的连接仍按原规则处理。
@@ -1068,7 +1072,7 @@ function main(config) {
       ...groupCommonOption,
       name: "AI",
       type: "select",
-      proxies: [...stableAIProxies, "全局直连"],
+      proxies: [...stableAIProxies],
       "include-all": true,
       filter: nodeFilterString,
       icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/chatgpt.svg"
@@ -1079,7 +1083,7 @@ function main(config) {
       ...groupCommonOption,
       name: "开发工具",
       type: "select",
-      proxies: ["节点选择", ...autoRegionGroups, "全局直连"],
+      proxies: ["节点选择", ...autoRegionGroups],
       icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/adjust.svg"
     },
 
@@ -1088,7 +1092,7 @@ function main(config) {
       ...groupCommonOption,
       name: "谷歌服务",
       type: "select",
-      proxies: ["节点选择", ...autoRegionGroups, "全局直连"],
+      proxies: ["节点选择", ...autoRegionGroups],
       icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/google.svg"
     },
     {
