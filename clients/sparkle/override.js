@@ -1,4 +1,9 @@
-// Sparkle / Mihomo 覆写脚本（v16.11 DNS 例外优先级修正版）
+// Sparkle / Mihomo 覆写脚本（v16.12 Claude 域名与入站 IP 精确分流版）
+// v16.12 变更说明（2026-11-30）：
+//   补充 claude.dev 后缀、claude.new / claudeacademy.com 精确路由及对应海外 DNS。
+//   Anthropic IP 规则按官方入站清单收窄，移除整个 ASN 的兜底；共享服务策略保留。
+//   生成配置已通过 Mihomo v1.19.34 -t；未部署到客户端，实际业务待验收。
+//
 // v16.11（2026-11-30）：基于恢复的 v16.8，修正 DNS 例外优先级，并按用户要求将 TUN 堆栈设置为 mips。
 // 基线：v13.5 保守优化版
 // v16.8 变更说明（2026-11-21）：
@@ -543,6 +548,9 @@ const claudeRules = [
   "DOMAIN-SUFFIX,anthropic.com,AI",
   "DOMAIN-SUFFIX,claude.ai,AI",
   "DOMAIN-SUFFIX,claude.com,AI",
+  "DOMAIN-SUFFIX,claude.dev,AI",
+  "DOMAIN,claude.new,AI",
+  "DOMAIN,claudeacademy.com,AI",
   "DOMAIN-SUFFIX,claude.app,AI",
   "DOMAIN-SUFFIX,claudemcpcontent.com,AI",
   "DOMAIN-SUFFIX,claudeusercontent.com,AI",
@@ -837,11 +845,12 @@ const rules = [
 
   // 16. IP 类规则
   "RULE-SET,reject_ip,广告拦截,no-resolve",
-  "IP-CIDR,160.79.104.0/21,AI,no-resolve",
+  // Anthropic 官方入站范围（2026-11-30）；出站范围不用于客户端目的 IP 分流。
+  // https://platform.claude.com/docs/en/api/ip-addresses
+  "IP-CIDR,160.79.104.0/23,AI,no-resolve",
   "IP-CIDR,153.61.224.0/22,AI,no-resolve",
-  // 注：全局 ipv6:false 时此条不生效；保留是为了未来开启 IPv6 时自动覆盖 Anthropic 的 v6 段
-  "IP-CIDR6,2607:6bc0::/32,AI,no-resolve",
-  "IP-ASN,399358,AI,no-resolve",
+  // 保留官方 IPv6 入站范围；不改变现有 IPv6 开关。
+  "IP-CIDR6,2607:6bc0::/48,AI,no-resolve",
   "RULE-SET,telegram_ip,节点选择,no-resolve",
   "RULE-SET,lancidr,全局直连,no-resolve",
   "RULE-SET,cncidr,全局直连,no-resolve",
@@ -906,6 +915,11 @@ function main(config) {
   // DNS
   config.dns = { ...dnsConfig };
   config.dns["nameserver-policy"] = {
+    // Claude 开发者站点与快捷入口：先于集合策略，范围与路由规则一致。
+    "+.claude.dev": foreignNameservers,
+    "claude.new": foreignNameservers,
+    "claudeacademy.com": foreignNameservers,
+
     // Mihomo v1.19.34 按策略块顺序匹配；前置 geosite 可能先于后续域名例外返回。
     // 显式域名先于集合策略，避免 App Store、Copilot 等海外 DNS 例外被国内集合覆盖。
 

@@ -8,16 +8,23 @@
 
 | 客户端 / 场景 | 文件 | 文件头标注版本 | Raw 下载 |
 | --- | --- | --- | --- |
-| FlClash | [override.js](clients/flclash/override.js) | v16.12 | [Raw](https://raw.githubusercontent.com/alieismy/proxy-rules/main/clients/flclash/override.js) |
-| Sparkle | [override.js](clients/sparkle/override.js) | v16.11 | [Raw](https://raw.githubusercontent.com/alieismy/proxy-rules/main/clients/sparkle/override.js) |
-| Clash Verge Rev | [override.js](clients/clash-verge-rev/override.js) | v16.7 | [Raw](https://raw.githubusercontent.com/alieismy/proxy-rules/main/clients/clash-verge-rev/override.js) |
+| FlClash | [override.js](clients/flclash/override.js) | v16.13 | [Raw](https://raw.githubusercontent.com/alieismy/proxy-rules/main/clients/flclash/override.js) |
+| Sparkle | [override.js](clients/sparkle/override.js) | v16.12 | [Raw](https://raw.githubusercontent.com/alieismy/proxy-rules/main/clients/sparkle/override.js) |
+| Clash Verge Rev | [override.js](clients/clash-verge-rev/override.js) | v16.8 | [Raw](https://raw.githubusercontent.com/alieismy/proxy-rules/main/clients/clash-verge-rev/override.js) |
 | WiFi Calling：英国全网版 | [uk.js](scenarios/wifi-calling/uk.js) | v16.1 | [Raw](https://raw.githubusercontent.com/alieismy/proxy-rules/main/scenarios/wifi-calling/uk.js) |
 | WiFi Calling：英国德国版 | [uk-de.js](scenarios/wifi-calling/uk-de.js) | v16.1 | [Raw](https://raw.githubusercontent.com/alieismy/proxy-rules/main/scenarios/wifi-calling/uk-de.js) |
 | WiFi Calling：英国德国美国统一版 | [uk-de-us.js](scenarios/wifi-calling/uk-de-us.js) | v16.9 | [Raw](https://raw.githubusercontent.com/alieismy/proxy-rules/main/scenarios/wifi-calling/uk-de-us.js) |
 
 版本来自当前文件头，不能代替 Git 提交标识。上述 Raw 链接随 `main` 更新；需要可复现配置时，把 URL 中的 `main` 替换为已检查的完整提交 SHA。
 
-**Sparkle v16.11 / FlClash v16.12 基于恢复的 v16.8 / v16.9 修正 DNS 例外优先级；Sparkle 另按用户要求将 TUN 堆栈设置为 `mips`，启停仍由客户端控制。** 明确的域名解析例外前置，国内 `geosite` 策略随后，海外 `geosite` 兜底仍在末尾；解析服务器及业务路由规则保持原样。Mihomo v1.19.34 的前置集合策略命中时，会先于后续域名条目返回，依据见 [策略解析](https://github.com/MetaCubeX/mihomo/blob/v1.19.34/config/config.go#L1340)及[解析器匹配](https://github.com/MetaCubeX/mihomo/blob/v1.19.34/dns/resolver.go#L568)。当前 AI 是普通 `select` 组，生成候选首项为“🇺🇸 手动-US”，实际选择可能沿用 `store-selected` 保存的记录；不含单节点绑定保护。历史实现与证据保留在 [AI 单节点保护历史说明](docs/ai-single-node-guard.md)。本地未发布修订不会更新上述远程 Raw 链接。
+**2026-11-30：Sparkle v16.12 / FlClash v16.13 / Clash Verge Rev v16.8 更新 Claude 分流。**
+
+- 新增 `claude.dev` 后缀匹配，以及 `claude.new`、`claudeacademy.com` 精确匹配，目标均为 `AI`；对应海外 DNS 例外置于集合策略之前。
+- 按 [Anthropic 官方入站清单](https://platform.claude.com/docs/en/api/ip-addresses)，将 `160.79.104.0/21` 收窄为 `/23`、`2607:6bc0::/32` 收窄为 `/48`，保留 `153.61.224.0/22`；移除 `IP-ASN,399358` 整个自治系统兜底。IPv6 开关保持原样。
+- 保留 Datadog 进程限定规则及验证码、支付、Statsig 等共享服务的既有策略。三份客户端脚本以外的场景脚本不在本次变更范围。
+- 已通过仓库检查和 Mihomo v1.19.34 的 `-t` 配置校验；发布不代表客户端已导入或业务已验收。
+
+**此前 Sparkle v16.11 / FlClash v16.12 基于恢复的 v16.8 / v16.9 修正 DNS 例外优先级；Sparkle 另按用户要求将 TUN 堆栈设置为 `mips`，启停仍由客户端控制。** 明确的域名解析例外前置，国内 `geosite` 策略随后，海外 `geosite` 兜底仍在末尾；解析服务器及业务路由规则保持原样。Mihomo v1.19.34 的前置集合策略命中时，会先于后续域名条目返回，依据见 [策略解析](https://github.com/MetaCubeX/mihomo/blob/v1.19.34/config/config.go#L1340)及[解析器匹配](https://github.com/MetaCubeX/mihomo/blob/v1.19.34/dns/resolver.go#L568)。当前 AI 是普通 `select` 组，生成候选首项为“🇺🇸 手动-US”，实际选择可能沿用 `store-selected` 保存的记录；不含单节点绑定保护。历史实现与证据保留在 [AI 单节点保护历史说明](docs/ai-single-node-guard.md)。本地未发布修订不会更新上述远程 Raw 链接。
 
 ## 使用方式与边界
 
@@ -101,6 +108,8 @@ node scripts/check.cjs
 检查不需要安装 npm 依赖、不访问网络、不读入个人配置，也不写出生成配置。`check.cjs` 复查六份脚本的语法、18 组配置生成、6 组空输入抛错、规则引用、DNS 监听与 WiFi Calling 默认行为，并检查通用修复、代表性过滤反例、保留的分流策略和各组的空组保护配置。Sparkle / FlClash 另检查 DNS 显式域名例外位于集合策略之前，以及代表域名与国内集合的解析服务器配置。统一版按独立预期表核对 profile 定义，并覆盖 8 个活动 profile × 2 种源地址范围的 UDP 主规则与相邻拒绝规则，以及各国代表 ePDG 的域名路由、DNS 目标和 fake-IP 排除。正则反例使用 JavaScript 引擎，不能代替核心实际过滤。该命令不检查外部规则可达性、发布内容敏感信息或原文件字节同一性，也不能替代客户端及网络验收。
 
 `scripts/check-ai-guard.cjs` 保留为历史 AI 单节点保护实现的专用检查，适用提交与运行方式见 [历史说明](docs/ai-single-node-guard.md)。它不是当前脚本的活动验证入口，不应据此报告当前版本具有 AI 单节点保护。
+
+2026-11-30，Sparkle v16.12 / FlClash v16.13 / Clash Verge Rev v16.8 的 Claude 分流修订通过 `node scripts/check.cjs`。三份脚本各 3 组合成输入的修改前后配置对照确认：仅有新增域名与 DNS、IP 范围及 ASN 兜底的预期变化，其余字段与原有规则相对顺序保留。使用同一个本地 Mihomo v1.19.34 核心，以虚构 SOCKS5 节点和关闭 TUN 的输入生成配置，在独立目录复制本地公开规则与 GEO 缓存，三份配置的 `-t` 均以退出码 0 通过，日志无 warning/error。该检查为测试后退出，不启动配置承接实际流量；不验证各客户端内嵌核心、最终合并、监听端口、远程规则更新或 Claude 登录／对话。验证期间未重载或重启现有客户端，相关配置文件前后哈希一致。
 
 2026-11-30，Sparkle v16.11 / FlClash v16.12 的 `check.cjs` 检查通过。另以本轮修改前的恢复版本为基线，对两份脚本各 6 组合成输入逐字段比较：生成配置仅有 DNS 策略键顺序变化，策略值及其余字段不变。使用 Mihomo v1.19.34，将规则 provider 映射为本地公开缓存并关闭 TUN / DNS 监听后，两份完整生成规则的 `-t` 解析通过。独立 DNS 夹具保留当前策略顺序，将上游替换为两个回环解析器，使用 `redir-host` 验证：`apps.apple.com`、`itunes.apple.com`、`copilot.microsoft.com`、`marketplace.visualstudio.com` 均选择海外解析器，`api.openai.com` 仍选择海外、`www.baidu.com` 仍选择国内。生产脚本仍为 `fake-ip`；以上不验证缓存新鲜度、远端解析/节点连通性或客户端合并行为，未进行 Sparkle / FlClash 部署及业务验收。
 
