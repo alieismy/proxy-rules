@@ -134,9 +134,24 @@ node scripts/check.cjs
 | `https://claude.new/` | `Domain(claude.new)` | `AI` | 302，指向 `claude.ai` |
 | `https://claudeacademy.com/` | `Domain(claudeacademy.com)` | `AI` | 301，指向 `academy.claude.com` |
 
-**分流通过与业务可用性分别判断：** 六个目标的 `AI` 分流命中均有实际请求日志支持。`claude.ai` 的 403 表示本次请求收到站点拒绝响应，不能据此确认浏览器正常使用，拒绝原因未诊断；API 的 401 对应未携带认证的请求，未验证授权后的 API 或模型调用。两个入口的 301/302 仅证明入口请求及返回的重定向，不证明完整跳转链已通过验证；200 也不等于登录、对话或页面全部依赖可用。上述结果仅覆盖显式使用当前 HTTP 代理入口的六次请求，不替代浏览器、桌面应用或 TUN 接管路径的端到端验收，也不验证出口地域、其他节点或长期稳定性。
+**分流通过与业务可用性分别判断：** 六个目标的 `AI` 分流命中均有实际请求日志支持。`claude.ai` 的 403 后经只读诊断确认是 Cloudflare 挑战页，不能据此确认浏览器正常使用或认定出口被封，详见下文；API 的 401 对应未携带认证的请求，未验证授权后的 API 或模型调用。两个入口的 301/302 仅证明入口请求及返回的重定向，不证明完整跳转链已通过验证；200 也不等于登录、对话或页面全部依赖可用。上述结果仅覆盖显式使用当前 HTTP 代理入口的六次请求，不替代浏览器、桌面应用或 TUN 接管路径的端到端验收，也不验证出口地域、其他节点或长期稳定性。
 
 本次访问验证未改配置、切换节点、清缓存、重载或重启客户端。核心通用运行配置、`AI` 组当前选择、49 个客户端相关文件哈希及 Sparkle / Mihomo 进程均与验证前一致；临时日志订阅已关闭。实际请求可能自然更新连接统计、日志和缓存。
+
+**2026-11-30：`claude.ai` 403 的只读诊断。** 保持现有 Sparkle 代理入口及节点选择，不登录账号，检查响应头、公开响应正文并做有限对照：
+
+| 诊断请求 | 观察结果 | 证据含义 |
+| --- | --- | --- |
+| curl 访问 `https://claude.ai/` | 403；`cf-mitigated: challenge`；标题 `Just a moment...`；提示启用 JavaScript 和 Cookie | 已确认是 Cloudflare 浏览器挑战页 |
+| 同一请求仅替换为 Chrome 风格 User-Agent | 仍返回具有相同标识的 403 挑战页 | 简单替换 User-Agent 不足以完成挑战 |
+| `https://claude.ai/cdn-cgi/trace` | 200；`loc=US`、`colo=LAX`、TLS 1.3 | 当前路径能到达同域名的 Cloudflare 服务；所测请求被识别为美国来源 |
+| 无认证访问 `https://api.anthropic.com/v1/models` | 401；JSON `authentication_error`，消息为 `x-api-key header is required`；无挑战标识 | API 返回明确的缺少认证响应，未出现相同挑战页 |
+
+Cloudflare 官方将 [`cf-mitigated: challenge`](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response) 定义为挑战页响应标识，并明确说明 [curl 等缺少所需 JavaScript 执行能力的命令行工具不受挑战支持](https://developers.cloudflare.com/cloudflare-challenges/reference/supported-browsers)。因此，本次请求停在 403 的直接原因已确认是浏览器挑战，curl 无法完成该挑战足以解释观测结果；这不等于已经确定站点为什么向该请求发出挑战。
+
+**尚未排除的因素与边界：** 出口 IP 信誉、代理特征可能参与触发挑战，与客户端无法完成挑战可以同时成立。本次未切换出口做对照，也无法读取站点侧风控判定，不能认定出口已被封或出口信誉完全无问题。同域名诊断端点的 200、API 的认证错误以及 `loc=US` 不支持“代理链路整体不可达”这一解释，但不能证明主站对该出口没有更严格的策略，也不能替代 Anthropic 的地域判定或账号可用性验证。[Cloudflare 排查资料](https://developers.cloudflare.com/cloudflare-challenges/troubleshooting/challenge-solve-issues/)也分别列出浏览器、脚本执行及代理／网络因素。
+
+普通浏览器尚未验证，未登录账号或执行模型调用；未用自动化浏览器的失败结果替代普通浏览器证据，官方同样不支持用自动化浏览器完成生产挑战。若后续继续区分，可在保持当前节点的条件下，由用户使用正常浏览器的无痕窗口、不登录账号，观察是否到达登录页或持续挑战循环；此步骤尚未执行。现有证据不支持为本次 curl 403 修改覆写规则、共享验证码分流或更换节点。诊断期间未改配置、切换节点、重载或重启客户端，49 个客户端相关文件哈希、核心通用运行配置及 Sparkle / Mihomo 进程均保持一致；未公开出口 IP、Cookie 或挑战令牌。
 
 2026-11-30，Sparkle v16.12 / FlClash v16.13 / Clash Verge Rev v16.8 的 Claude 分流修订通过 `node scripts/check.cjs`。三份脚本各 3 组合成输入的修改前后配置对照确认：仅有新增域名与 DNS、IP 范围及 ASN 兜底的预期变化，其余字段与原有规则相对顺序保留。使用同一个本地 Mihomo v1.19.34 核心，以虚构 SOCKS5 节点和关闭 TUN 的输入生成配置，在独立目录复制本地公开规则与 GEO 缓存，三份配置的 `-t` 均以退出码 0 通过，日志无 warning/error。该检查为测试后退出，不启动配置承接实际流量；不验证各客户端内嵌核心、最终合并、监听端口、远程规则更新或 Claude 登录／对话。验证期间未重载或重启现有客户端，相关配置文件前后哈希一致。
 
