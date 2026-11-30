@@ -1,4 +1,9 @@
-// FlClash 覆写脚本（v16.13 Claude 域名与入站 IP 精确分流版）
+// FlClash 覆写脚本（v16.14 小红书 / 飞书固定直连版）
+// v16.14 变更说明（2026-11-30）：
+//   小红书 / 飞书业务域名固定 DIRECT，配套国内 DNS；保留广告拦截优先级。
+//   覆盖网页与 App 使用的已列域名；共享第三方服务、无域名的连接仍按原规则处理。
+//   仅完成配置生成检查，客户端生效及业务结果待验收。
+//
 // v16.13 变更说明（2026-11-30）：
 //   补充 claude.dev 后缀、claude.new / claudeacademy.com 精确路由及对应海外 DNS。
 //   Anthropic IP 规则按官方入站清单收窄，移除整个 ASN 的兜底；共享服务策略保留。
@@ -672,6 +677,43 @@ const stabilityAllowRules = [
   "DOMAIN-SUFFIX,stripe.network,节点选择"
 ];
 
+// ========== 小红书 / 飞书固定直连 ==========
+// 小红书网页资源及现用 direct provider；飞书官方网络清单（2026-11-30）：
+// https://www.xiaohongshu.com/explore
+// https://www.feishu.cn/hc/zh-CN/articles/360044683233
+// 仅列服务域名，不把整个字节跳动共享 CDN 或浏览器进程设为直连。
+// 同一清单同时生成路由和 DNS，避免二者覆盖范围漂移。
+const domesticAppDomains = [
+  // 小红书：主站、App 接口、图片视频、短链接及网页跳转入口。
+  "xiaohongshu.com",
+  "xiaohongshu.net",
+  "xiaohongshu-mycdn.com",
+  "xhscdn.com",
+  "xhscdn.net",
+  "xhslink.com",
+  "rednote.com",
+
+  // 飞书：网页、长连接、云文档、资源与客户端下载。
+  "feishu.cn",
+  "feishu.net",
+  "feishu.link",
+  "larkoffice.com",
+  "feishucdn.com",
+  "feishu-3rd-party-services.com",
+  "feishuimg.com",
+  "feishuapp.cn",
+  "feishuapp.com",
+  "getfeishu.cn",
+  "feishupkg.com",
+  "baseopendev.com",
+
+  // 官方清单要求的豆包登录与资源依赖。
+  "doubao.com",
+  "doubao.link",
+  "doubaocdn.com",
+  "doubaoapps.com"
+];
+
 // ========== 规则总装配 ==========
 const rules = [
   // 0. 进程直连（最高优先级，TUN 模式下迅雷等下载工具绕过代理）
@@ -708,6 +750,10 @@ const rules = [
 
   // 5. Loyalsoldier 广告域名
   "RULE-SET,reject,全局拦截",
+
+  // 小红书 / 飞书业务固定直连：保留上方广告拦截，优先于 AI、下载和代理集合。
+  // 使用内置 DIRECT，不受「全局直连」选择组已保存的代理选项影响。
+  ...domesticAppDomains.map(domain => `DOMAIN-SUFFIX,${domain},DIRECT`),
 
   // 6. PT / Tracker 直连
   "GEOSITE,CATEGORY-PUBLIC-TRACKER,DIRECT",
@@ -836,6 +882,9 @@ function main(config) {
   // Mihomo v1.19.34 按策略块顺序匹配；前置 geosite 可能先于后续域名例外返回。
   // 显式域名先于集合策略，避免 App Store、Copilot 等海外 DNS 例外被国内集合覆盖。
   config.dns["nameserver-policy"] = {
+    // 小红书 / 飞书固定国内解析，先于 geosite 集合匹配。
+    ...Object.fromEntries(domesticAppDomains.map(domain => [`+.${domain}`, domesticNameservers])),
+
     // Claude 开发者站点与快捷入口：先于集合策略，范围与路由规则一致。
     "+.claude.dev": foreignNameservers,
     "claude.new": foreignNameservers,
