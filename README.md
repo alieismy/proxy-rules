@@ -22,7 +22,7 @@
 - 新增 `claude.dev` 后缀匹配，以及 `claude.new`、`claudeacademy.com` 精确匹配，目标均为 `AI`；对应海外 DNS 例外置于集合策略之前。
 - 按 [Anthropic 官方入站清单](https://platform.claude.com/docs/en/api/ip-addresses)，将 `160.79.104.0/21` 收窄为 `/23`、`2607:6bc0::/32` 收窄为 `/48`，保留 `153.61.224.0/22`；移除 `IP-ASN,399358` 整个自治系统兜底。IPv6 开关保持原样。
 - 保留 Datadog 进程限定规则及验证码、支付、Statsig 等共享服务的既有策略。三份客户端脚本以外的场景脚本不在本次变更范围。
-- 三份脚本均已通过仓库检查和 Mihomo v1.19.34 的 `-t` 配置校验；Sparkle v16.12 另已完成用户导入后的实机规则核对及三个域名的 DNS 查询验证，范围见下文。FlClash / Clash Verge Rev 未进行本轮实机验证，Claude 登录／对话仍未验收。
+- 三份脚本均已通过仓库检查和 Mihomo v1.19.34 的 `-t` 配置校验；Sparkle v16.12 另已完成用户导入后的实机规则核对、三个域名的 DNS 查询及六个目标的未认证 HTTPS 请求分流验证，范围见下文。FlClash / Clash Verge Rev 未进行本轮实机验证，Claude 登录／对话仍未验收。
 
 **此前 Sparkle v16.11 / FlClash v16.12 基于恢复的 v16.8 / v16.9 修正 DNS 例外优先级；Sparkle 另按用户要求将 TUN 堆栈设置为 `mips`，启停仍由客户端控制。** 明确的域名解析例外前置，国内 `geosite` 策略随后，海外 `geosite` 兜底仍在末尾；解析服务器及业务路由规则保持原样。Mihomo v1.19.34 的前置集合策略命中时，会先于后续域名条目返回，依据见 [策略解析](https://github.com/MetaCubeX/mihomo/blob/v1.19.34/config/config.go#L1340)及[解析器匹配](https://github.com/MetaCubeX/mihomo/blob/v1.19.34/dns/resolver.go#L568)。当前 AI 是普通 `select` 组，生成候选首项为“🇺🇸 手动-US”，实际选择可能沿用 `store-selected` 保存的记录；不含单节点绑定保护。历史实现与证据保留在 [AI 单节点保护历史说明](docs/ai-single-node-guard.md)。本地未发布修订不会更新上述远程 Raw 链接。
 
@@ -122,6 +122,21 @@ node scripts/check.cjs
 **验证范围与限制：** 上述上游结论依据三次查询各自的 `resolve … from …` 和成功响应日志，不只依据解析结果或磁盘配置。确认这三个域名在所测 A 查询中使用指定海外解析器；不单独证明 `8.8.8.8` 本次也成功返回，不覆盖所有子域名、记录类型、应用独立 DNS、TUN 接管路径、代理节点出口或 Claude 登录／对话。DNS 查询接口调用核心解析器，不能替代浏览器或应用的端到端验证。IPv6 仍关闭，IPv6 规则已加载不等于 IPv6 流量已验收；共享服务规则不变也不证明动态规则集内容或策略组具体节点不变。
 
 验证未修改配置、切换节点、清缓存、重载或重启客户端；核心通用运行配置前后一致，日志级别保持 `warning`，49 个客户端相关文件前后哈希一致，Sparkle 与 Mihomo 进程 ID 不变，临时日志订阅已关闭。正常 DNS 查询可能自然写入缓存。本次实机结论仅适用于所测 Sparkle 环境，不延伸到 FlClash / Clash Verge Rev。
+
+**2026-11-30：Sparkle v16.12 实际 HTTPS 请求分流验证。** 通过当前运行核心的本地 HTTP 代理入口，对以下目标分别发起不携带账号认证的 HTTPS GET；启用 TLS 证书校验，未自动跟随重定向。同步订阅核心分流日志，每个目标均记录到对应规则及 `using AI`。六次请求均成功建立代理 CONNECT 隧道（200）、通过 TLS 证书校验并收到 HTTP 响应。
+
+| 请求目标 | 核心实际命中规则 | 策略组 | HTTP 结果 |
+| --- | --- | --- | --- |
+| `https://claude.ai/` | `DomainSuffix(claude.ai)` | `AI` | 403 |
+| `https://claude.com/` | `DomainSuffix(claude.com)` | `AI` | 200 |
+| `https://api.anthropic.com/v1/models` | `Domain(api.anthropic.com)` | `AI` | 401 |
+| `https://claude.dev/` | `DomainSuffix(claude.dev)` | `AI` | 200 |
+| `https://claude.new/` | `Domain(claude.new)` | `AI` | 302，指向 `claude.ai` |
+| `https://claudeacademy.com/` | `Domain(claudeacademy.com)` | `AI` | 301，指向 `academy.claude.com` |
+
+**分流通过与业务可用性分别判断：** 六个目标的 `AI` 分流命中均有实际请求日志支持。`claude.ai` 的 403 表示本次请求收到站点拒绝响应，不能据此确认浏览器正常使用，拒绝原因未诊断；API 的 401 对应未携带认证的请求，未验证授权后的 API 或模型调用。两个入口的 301/302 仅证明入口请求及返回的重定向，不证明完整跳转链已通过验证；200 也不等于登录、对话或页面全部依赖可用。上述结果仅覆盖显式使用当前 HTTP 代理入口的六次请求，不替代浏览器、桌面应用或 TUN 接管路径的端到端验收，也不验证出口地域、其他节点或长期稳定性。
+
+本次访问验证未改配置、切换节点、清缓存、重载或重启客户端。核心通用运行配置、`AI` 组当前选择、49 个客户端相关文件哈希及 Sparkle / Mihomo 进程均与验证前一致；临时日志订阅已关闭。实际请求可能自然更新连接统计、日志和缓存。
 
 2026-11-30，Sparkle v16.12 / FlClash v16.13 / Clash Verge Rev v16.8 的 Claude 分流修订通过 `node scripts/check.cjs`。三份脚本各 3 组合成输入的修改前后配置对照确认：仅有新增域名与 DNS、IP 范围及 ASN 兜底的预期变化，其余字段与原有规则相对顺序保留。使用同一个本地 Mihomo v1.19.34 核心，以虚构 SOCKS5 节点和关闭 TUN 的输入生成配置，在独立目录复制本地公开规则与 GEO 缓存，三份配置的 `-t` 均以退出码 0 通过，日志无 warning/error。该检查为测试后退出，不启动配置承接实际流量；不验证各客户端内嵌核心、最终合并、监听端口、远程规则更新或 Claude 登录／对话。验证期间未重载或重启现有客户端，相关配置文件前后哈希一致。
 
